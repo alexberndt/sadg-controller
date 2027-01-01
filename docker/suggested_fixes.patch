@@ -1,0 +1,38 @@
+diff --git a/sadg_controller/sadg_controller/sadg/dependency_group.py b/sadg_controller/sadg_controller/sadg/dependency_group.py
+index 836e4b3..ed4661d 100644
+--- a/sadg_controller/sadg_controller/sadg/dependency_group.py
++++ b/sadg_controller/sadg_controller/sadg/dependency_group.py
+@@ -180,14 +180,12 @@ class DependencyGroup:
+         the forward and reverse dependencies.
+         """
+ 
+-        if self.contains_unswitchable_dependency:
+-            return False
+-        else:
+-
+-            return (
+-                self.first_head_active.get_status() == Status.STAGED
+-                and self.first_head_inactive.get_status() == Status.STAGED
+-            )
++        return all(
++            d.reverse is not None
++            and d.forward.get_head().get_status() == Status.STAGED
++            and d.reverse.get_head().get_status() == Status.STAGED
++            for d in self.dependencies
++        )
+ 
+     def switch(self) -> None:
+ 
+diff --git a/sadg_controller/sadg_controller/agent.py b/sadg_controller/sadg_controller/agent.py
+index 7f4070e..1abf0ee 100755
+--- a/sadg_controller/sadg_controller/agent.py
++++ b/sadg_controller/sadg_controller/agent.py
+@@ -52,7 +52,7 @@ class Agent(Node):
+ 
+         self.sub_link_initial = f"/{self.ns}/initial"
+         self.sub_link_initial = self.create_subscription(
+-            Pose, self.sub_link_initial, self.callback_initial, 10
++            Pose, self.sub_link_initial, self.callback_initial, latching_qos
+         )
+ 
+         self.pose = Pose(
