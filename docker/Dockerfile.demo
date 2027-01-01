@@ -1,0 +1,33 @@
+# Headless replication image for sadg-controller (ROS 2 Humble, CPU only, CBC solver bundled in python-mip).
+# The upstream Dockerfile clones the main branch; this one builds the local tree and pins libMultiRobotPlanning.
+#   docker build -f docker/Dockerfile.demo -t sadg:demo .
+#   docker run --rm --init sadg:demo
+# Outputs: add  -v <dir>:/out -e OUT_DIR=/out  (the folder must be writable by the container user; see --user)
+FROM ros:humble-ros-core AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential cmake git ca-certificates python3-colcon-common-extensions \
+      libboost-dev libboost-program-options-dev libyaml-cpp-dev pkg-config
+WORKDIR /ws/src/sadg-controller
+COPY third_party third_party
+COPY sadg_controller sadg_controller
+RUN cd third_party/libmultirobotplanning/external && rm -rf libMultiRobotPlanning \
+ && git clone -q https://github.com/whoenig/libMultiRobotPlanning.git \
+ && git -C libMultiRobotPlanning checkout -q 4c75fa20c435c440d8b6bd6dc81668ddc7296ba0
+WORKDIR /ws
+RUN . /opt/ros/humble/setup.sh && MAKEFLAGS=-j2 colcon build --executor sequential
+# CMakeLists.txt installs the planners without the execute permission for other users; the demo does not run as root
+RUN chmod a+x /ws/install/libmultirobotplanning/bin/*
+
+FROM ros:humble-ros-core
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3-pip libboost-program-options1.74.0 libyaml-cpp0.7 \
+ && python3 -m pip install --no-cache-dir mip==1.15.0 PyYAML==6.0.1 pandas==2.1.4 networkx==3.2.1 \
+      scipy==1.11.4 matplotlib==3.8.2 numpy==1.26.2 \
+ && apt-get purge -y python3-pip && rm -rf /var/lib/apt/lists/*
+COPY --from=build /ws/install /ws/install
+COPY docker /demo
+RUN useradd -m demo
+ENV MPLBACKEND=Agg PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+USER demo
+WORKDIR /demo
+CMD ["bash", "/demo/run_demo.sh"]
